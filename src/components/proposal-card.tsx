@@ -667,7 +667,7 @@ export function ProposalCard({
           data-testid="proposal-share"
         >
           <IconShare2 size={17} aria-hidden />
-          Manda nel gruppo chi c&apos;è
+          Condividi
         </button>
       )}
 
