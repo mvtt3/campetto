@@ -11,6 +11,7 @@ import {
   IconCloudRain,
   IconMapPin,
   IconPlus,
+  IconShare2,
 } from "@tabler/icons-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
@@ -632,6 +633,44 @@ export function ProposalCard({
 
       {answers}
 
+      {future && (
+        <button
+          type="button"
+          onClick={async () => {
+            haptic(6);
+            const text = shareMessage(
+              proposal,
+              {
+                yes: yes.map((p) => shortName(p, data.players)),
+                maybe: maybe.map((p) => shortName(p, data.players)),
+              },
+              phase,
+              window.location.origin,
+            );
+            // Sul telefono si apre la scelta dell'app (WhatsApp...); altrimenti si copia il messaggio.
+            if (typeof navigator.share === "function") {
+              try {
+                await navigator.share({ text });
+                return;
+              } catch (e) {
+                if ((e as Error)?.name === "AbortError") return;
+              }
+            }
+            try {
+              await navigator.clipboard.writeText(text);
+              toast("Messaggio copiato: incollalo nel gruppo");
+            } catch {
+              toast("Non riesco a condividere da qui", "error");
+            }
+          }}
+          className="press flex h-10 items-center justify-center gap-2 rounded-full border border-line-strong text-[13.5px] font-semibold"
+          data-testid="proposal-share"
+        >
+          <IconShare2 size={17} aria-hidden />
+          Manda nel gruppo chi c&apos;è
+        </button>
+      )}
+
       <RosterPanel proposal={proposal} />
 
       {(alts.length > 0 || canPropose) && (
@@ -863,6 +902,48 @@ export function ProposalCard({
       )}
     </div>
   );
+}
+
+/**
+ * Il messaggio da mandare nel gruppo (WhatsApp o altro): quando, dove, chi c'è già e chi forse,
+ * quanti mancano, e il link che apre l'app proprio su questa partita per rispondere.
+ * Così nessuno deve fare il sondaggio per sapere chi viene.
+ */
+export function shareMessage(
+  proposal: Proposal,
+  names: { yes: string[]; maybe: string[] },
+  phase: string,
+  origin: string,
+): string {
+  const at = new Date(proposal.startsAt);
+  const day = at.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Rome" });
+  const time = hhmm(proposal.startsAt);
+  const needed = neededPlayers(proposal.format);
+  const where = [
+    proposal.place === "indoor" && proposal.address?.trim() ? `Indoor, ${proposal.address.trim()}` : proposal.place ? placeLabel(proposal.place) : null,
+    proposal.format,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const n = names.yes.length;
+  const lines = [`🏀 Si gioca ${day} alle ${time}`];
+  if (where) lines.push(`📍 ${where}`);
+  if (proposal.note?.trim()) lines.push(`💬 ${proposal.note.trim()}`);
+  lines.push(n ? `✅ Ci sono ${Math.min(n, needed)} di ${needed}: ${names.yes.join(", ")}` : "✅ Ancora nessuno");
+  if (names.maybe.length) lines.push(`🤔 Forse: ${names.maybe.join(", ")}`);
+  const left = needed - n;
+  lines.push(
+    phase === "confirmed" || left <= 0
+      ? left <= 0
+        ? "Al completo! Se vuoi venire lo stesso, segnati come cambio:"
+        : `Partita confermata, ne manca ancora ${left === 1 ? "uno" : left}. Rispondi qui:`
+      : n
+        ? `${left === 1 ? "Ne manca uno" : `Ne mancano ${left}`}. Ci sei? Rispondi qui:`
+        : "Ci sei? Rispondi qui:",
+  );
+  const d = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+  lines.push(`${origin}/organizza?giorno=${d}&p=${proposal.id}`);
+  return lines.join("\n");
 }
 
 /** La riga di chi c'è: nella Home è un collegamento al calendario, nel calendario è solo da leggere. */
